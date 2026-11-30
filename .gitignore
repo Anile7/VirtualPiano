@@ -1,0 +1,14 @@
+# Виртуальное окружение
+.venv/
+venv/
+
+# Кэш Python
+__pycache__/
+*.py[cod]
+
+# Системные файлы macOS
+.DS_Store
+
+# Настройки редакторов
+.idea/
+.vscode/
