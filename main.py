@@ -22,7 +22,7 @@ mp_draw = mp.solutions.drawing_utils
 hands = mp_hands.Hands(
     static_image_mode=False,
     max_num_hands=1,
-    model_complexity=1,
+    model_complexity=0,
     min_detection_confidence=0.7,
     min_tracking_confidence=0.6
 )
@@ -35,6 +35,10 @@ saved_model = joblib.load(MODEL_PATH)
 
 model = saved_model["model"]
 FINGER_NAMES = saved_model["finger_names"]
+
+# Оптимизация скорости предсказания
+for estimator in model.estimators_:
+    estimator.n_jobs = 1
 
 print("ML-модель успешно загружена!")
 
@@ -203,7 +207,7 @@ class PianoSynth:
             samplerate=self.sample_rate,
             channels=2,
             dtype="float32",
-            blocksize=512,
+            blocksize=1024,
             callback=self.audio_callback
         )
 
@@ -275,6 +279,10 @@ print("Нажмите Q для выхода.")
 
 previous_time = 0
 
+# Измерение времени обработки до отправки команды звуку
+latency_samples = []
+previous_notes = set()
+
 try:
     while True:
         success, frame = cap.read()
@@ -283,16 +291,25 @@ try:
             print("Ошибка получения изображения с камеры.")
             break
 
+        frame_start = time.perf_counter()
         # Зеркальное отображение
         frame = cv2.flip(frame, 1)
 
+        # Уменьшение изображения для ускорения MediaPipe
+        small_frame = cv2.resize(
+            frame,
+            (640, 360),
+            interpolation=cv2.INTER_LINEAR
+        )
+
         # Преобразование изображения для MediaPipe
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        rgb_frame = cv2.cvtColor(small_frame, cv2.COLOR_BGR2RGB)
 
         # Распознавание руки
         results = hands.process(rgb_frame)
 
         active_fingers = {}
+        playing_notes = set()
 
         # Если рука найдена
         if results.multi_hand_landmarks:
@@ -319,8 +336,6 @@ try:
                     for finger, is_raised in finger_states.items()
                     if is_raised
                 }
-
-                piano.set_notes(playing_notes)
 
                 # Отображение состояний пальцев
                 y_position = 150
@@ -367,7 +382,6 @@ try:
                 )
 
         else:
-            piano.set_notes(set())
             
             cv2.putText(
                 frame,
@@ -379,7 +393,31 @@ try:
                 2
             )
 
-        # Отображение виртуального фортепиано
+        # Измерение времени обработки до отправки команды звуку
+        if playing_notes != previous_notes:
+
+            # Учитываем только появление новых нот
+            if playing_notes - previous_notes:
+
+                command_start = time.perf_counter()
+
+                piano.set_notes(playing_notes)
+
+                command_end = time.perf_counter()
+
+                latency_ms = (command_end - frame_start) * 1000
+                latency_samples.append(latency_ms)
+
+                print(f"Время обработки до команды звуку: {latency_ms:.2f} мс")
+
+            else:
+                piano.set_notes(playing_notes)
+
+            previous_notes = playing_notes.copy()
+
+        else:
+            piano.set_notes(playing_notes)
+
         draw_keyboard(frame, active_fingers)
 
         # Расчёт FPS
@@ -403,11 +441,19 @@ try:
         # Отображение окна
         cv2.imshow("VirtualPiano - Hand Tracking", frame)
 
-        # Выход по Q
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
 
+
+
 finally:
+    if latency_samples:
+        print("\n--- Результаты измерения времени обработки ---")
+        print(f"Количество измерений: {len(latency_samples)}")
+        print(f"Минимальное время: {min(latency_samples):.2f} мс")
+        print(f"Среднее время: {np.mean(latency_samples):.2f} мс")
+        print(f"Медианное время: {np.median(latency_samples):.2f} мс")
+        print(f"Максимальное время: {max(latency_samples):.2f} мс")
     cap.release()
     hands.close()
     piano.close()

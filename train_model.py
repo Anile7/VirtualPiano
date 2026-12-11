@@ -6,8 +6,7 @@ from pathlib import Path
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.multioutput import MultiOutputClassifier
-from sklearn.metrics import accuracy_score, classification_report
-
+from sklearn.metrics import accuracy_score, classification_report, f1_score
 
 # -------------------- Настройки --------------------
 
@@ -77,31 +76,100 @@ print("Обучение завершено!")
 
 # -------------------- Оценка модели --------------------
 
-predictions = model.predict(X_test)
+# Предсказания на обучающей и тестовой выборках
+train_predictions = model.predict(X_train)
+test_predictions = model.predict(X_test)
 
 print("\nРЕЗУЛЬТАТЫ ОЦЕНКИ")
 
+train_accuracies = []
+test_accuracies = []
+train_f1_scores = []
+test_f1_scores = []
+
 for i, finger in enumerate(FINGER_NAMES):
-    accuracy = accuracy_score(
-        y_test.iloc[:, i],
-        predictions[:, i]
+
+    # Метрики на обучающей выборке
+    train_accuracy = accuracy_score(
+        y_train.iloc[:, i],
+        train_predictions[:, i]
     )
 
-    print(f"\n{finger}: точность {accuracy * 100:.2f}%")
+    train_f1 = f1_score(
+        y_train.iloc[:, i],
+        train_predictions[:, i],
+        average="macro",
+        zero_division=0
+    )
 
+    # Метрики на тестовой выборке
+    test_accuracy = accuracy_score(
+        y_test.iloc[:, i],
+        test_predictions[:, i]
+    )
+
+    test_f1 = f1_score(
+        y_test.iloc[:, i],
+        test_predictions[:, i],
+        average="macro",
+        zero_division=0
+    )
+
+    train_accuracies.append(train_accuracy)
+    test_accuracies.append(test_accuracy)
+    train_f1_scores.append(train_f1)
+    test_f1_scores.append(test_f1)
+
+    print(f"\n{finger}:")
+    print(f"Обучающая Accuracy: {train_accuracy * 100:.2f}%")
+    print(f"Тестовая Accuracy: {test_accuracy * 100:.2f}%")
+    print(f"Обучающая Macro F1: {train_f1:.4f}")
+    print(f"Тестовая Macro F1: {test_f1:.4f}")
+
+    print("\nОтчёт по тестовой выборке:")
     print(
         classification_report(
             y_test.iloc[:, i],
-            predictions[:, i],
+            test_predictions[:, i],
             zero_division=0
         )
     )
 
-exact_accuracy = accuracy_score(y_test, predictions)
+# Средние показатели по пяти пальцам
+print("\nСРЕДНИЕ ПОКАЗАТЕЛИ")
 
 print(
-    f"\nОбщая точность всех пяти пальцев одновременно: "
-    f"{exact_accuracy * 100:.2f}%"
+    f"Обучающая Accuracy: "
+    f"{sum(train_accuracies) / len(train_accuracies) * 100:.2f}%"
+)
+
+print(
+    f"Тестовая Accuracy: "
+    f"{sum(test_accuracies) / len(test_accuracies) * 100:.2f}%"
+)
+
+print(
+    f"Обучающая Macro F1: "
+    f"{sum(train_f1_scores) / len(train_f1_scores):.4f}"
+)
+
+print(
+    f"Тестовая Macro F1: "
+    f"{sum(test_f1_scores) / len(test_f1_scores):.4f}"
+)
+
+# Точность одновременного распознавания всех пяти пальцев
+train_exact_accuracy = accuracy_score(y_train, train_predictions)
+test_exact_accuracy = accuracy_score(y_test, test_predictions)
+
+print(
+    f"\nОбщая точность всех пяти пальцев одновременно "
+    f"(обучающая выборка): {train_exact_accuracy * 100:.2f}%"
+)
+
+print(
+    f"Общая точность всех пяти пальцев одновременно "
+    f"(тестовая выборка): {test_exact_accuracy * 100:.2f}%"
 )
 
 # -------------------- Сохранение модели --------------------
