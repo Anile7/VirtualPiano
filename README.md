@@ -45,7 +45,7 @@
 1. Склонировать репозиторий:
 
    ```bash
-   git clone ССЫЛКА_НА_РЕПОЗИТОРИЙ
+   git clone https://github.com/Anile7/VirtualPiano.git
    ```
 
 2. Перейти в папку проекта:
